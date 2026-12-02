@@ -40,6 +40,13 @@ with tab_create:
         st.info("No clients yet.")
         st.stop()
 
+    # Arriving from the Action Centre: pre-select the project
+    if _prefill := st.session_state.pop("wo_prefill", None):
+        _p = next((p for p in db.get_projects() if p.id == _prefill), None)
+        if _p:
+            st.session_state["wo_client"] = next(c.name for c in clients if c.id == _p.client_id)
+            st.session_state["wo_project"] = _p.name
+
     ccols = st.columns(2)
     sel_client = ccols[0].selectbox("Client", [c.name for c in clients], key="wo_client")
     client_obj = next(c for c in clients if c.name == sel_client)
@@ -117,6 +124,7 @@ with tab_create:
                 st.session_state["_wo_msg"] = (
                     f"Write-off of €{wo_amount:,.2f} recorded and allocated across {len(ids)} (code, person) combination(s)."
                 )
+                st.cache_data.clear()
                 st.rerun()
             except ValueError as e:
                 st.session_state["_wo_err"] = str(e)
@@ -145,6 +153,7 @@ with tab_create:
                 st.session_state["_wo_msg"] = (
                     f"Ad-hoc write-off of €{wo_amount:,.2f} recorded for {consultant}."
                 )
+                st.cache_data.clear()
                 st.rerun()
 
     # Pro-rata preview (project-level only, before submitting)
@@ -254,4 +263,5 @@ with tab_log:
                             else:
                                 db.reverse_write_off(wo.id, rev_reason.strip())
                                 st.session_state["_rev_msg"] = f"Write-off reversed."
+                                st.cache_data.clear()
                                 st.rerun()

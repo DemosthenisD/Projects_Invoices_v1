@@ -183,3 +183,9 @@ def go_invoice(project_id: int, occurrence_id: int | None = None) -> None:
     """Open Generate Invoice pre-filled for a project (and optionally a recurring-fee occurrence)."""
     st.session_state["gi_prefill"] = {"project_id": project_id, "occurrence_id": occurrence_id}
     st.switch_page("pages/0_generate_invoice.py")
+
+
+def go_write_off(project_id: int) -> None:
+    """Open Write-offs with a project pre-selected."""
+    st.session_state["wo_prefill"] = project_id
+    st.switch_page("pages/8_write_offs.py")

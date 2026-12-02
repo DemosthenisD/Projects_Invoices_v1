@@ -37,6 +37,30 @@ LEGACY_EXCEL = os.path.join(
 )
 
 
+# projects.billing_arrangement values and their on-screen labels
+BILLING_ARRANGEMENTS = {
+    "local":      "We invoice",
+    "receivable": "Other office (we receive a transfer)",
+    "internal":   "Internal (not billed)",
+}
+
+
+def default_billing_arrangement(client_code: str) -> str:
+    """Suggested arrangement from the 4-digit code prefix (0478 = ours, 0009 = internal)."""
+    prefix = (client_code or "").strip()[:4]
+    if prefix == "0009":
+        return "internal"
+    if prefix.isdigit() and prefix != "0478":
+        return "receivable"
+    return "local"
+
+
+def office_for_code(client_code: str) -> str:
+    """Office name for a client code, or '' if unknown."""
+    prefix = (client_code or "").strip()[:4]
+    return "Not billable" if prefix == "0009" else load_office_codes().get(prefix, "")
+
+
 def load_office_codes() -> dict[str, str]:
     """Return {4-digit prefix: office name} from data/OfficeCodes.txt.
 

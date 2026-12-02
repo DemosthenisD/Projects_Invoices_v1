@@ -164,6 +164,11 @@ If the wrong invoice was already **sent to the client**, issue a **Credit Note**
 4. Adjust the date and other fields as needed, then click **Generate Invoice**.
 5. The occurrence is automatically marked as invoiced.
 
+**Past periods already issued and paid (no invoice details needed):**
+1. In the **Action Centre** (Recurring invoices section) or on **12. Recurring Fees** (per fee), pick the past periods and click **Mark issued and paid (user input)**.
+2. The reminder clears. No invoice is linked and no revenue is recorded, so those amounts do not count as invoiced.
+3. To undo, use **Undo (back to pending)** on 12. Recurring Fees (for example before linking a real invoice).
+
 **Manually (if already invoiced outside the app):**
 1. Go to **12. Recurring Fees**.
 2. Find the fee and expand it.
@@ -331,10 +336,10 @@ A brief in-app orientation page with page summaries, a "Where to go for each edi
 | Section | Shows | Action |
 |---|---|---|
 | Overdue invoices | Outstanding or part-paid invoices older than the threshold (default 30 days from invoice date), with balance due | Link to the Invoice Log to record payment |
-| Recurring invoices to raise | "We bill" fee occurrences that are overdue or due within 30 days | **Invoice this →** opens Generate Invoice pre-filled |
+| Recurring invoices to raise | "We bill" fee occurrences that are overdue or due within 30 days | **Invoice this →** opens Generate Invoice pre-filled; **Mark issued and paid (user input)** clears past items already billed and paid |
 | Overdue receivables | Inter-office receivables past their due date with a balance | Link to Receivables |
 | Prospects to chase | Prospects whose **next action date** has passed, or that have sat in the Prospect stage longer than the threshold (default 60 days) | Link to Pipeline / CRM |
-| Active projects with time charged but not invoiced | Time charges − write-offs − invoiced above the threshold (default €5,000), for active projects we invoice directly | **Invoice →** opens Generate Invoice for that project |
+| Active projects with time charged but not invoiced | Time charges − write-offs − invoiced above the threshold (default €5,000), for active projects we invoice directly (*Managed / billed by* = We invoice) | **Invoice →** opens Generate Invoice; **Write off →** opens Write-offs with the project selected |
 
 The **Settings** expander at the top changes the three thresholds for your current browser session. A green "Nothing needs attention" message appears when all lists are empty.
 
@@ -430,6 +435,8 @@ Use this when you need to load several historical invoices at once.
 **Project section (Projects tab):**
 - Filter by client, status, client type, and country.
 - Totals bar shows aggregate Budget, Billable, Write-offs, and Invoiced for the filtered view.
+- **Managed / billed by** (add and edit forms, and a *Billed by* column): *We invoice*, *Other office (we receive a transfer)* or *Internal (not billed)*. Other offices' projects (client code not starting 0478) are not invoiced by us, so set them to *Other office*; they then stay out of the Action Centre's unbilled list. The suggestion comes from the client-code prefix and the office name is shown.
+- Recurring fee amount, frequency and dates are not project fields: a link under the edit form leads to Project Overview → Recurring Fees (or to Project Codes if the project has no code yet).
 - Each project expander shows: description, VAT %, template, status, start date, budget breakdown by project code (including date ranges), and a billing summary (billable charges, invoiced, write-offs).
 - **Setting a project to Completed** automatically closes all its active project codes (sets status = Completed, date_end = today) and shows a confirmation message with the count of codes closed.
 - **Admin: sync completed project budgets** expander — click to auto-set zero-budget codes for Completed projects. The invoiced total for each completed project is divided equally across its codes. Useful when project codes were created without budgets and you want the budget to reflect actual invoiced amounts.
@@ -443,7 +450,7 @@ Use this when you need to load several historical invoices at once.
 **Sections:**
 
 1. **Client** — select an existing client or toggle to **Create new client**. If creating new, fill in: name, billing name, client code, VAT number, **Client Type** (managed / external / internal), and Country. If a client with the same name already exists, the existing record is reused and no duplicate is created.
-2. **Project** — name, description, VAT %, invoice template, and status.
+2. **Project** — name, description, VAT %, invoice template, status, and **Managed / billed by** (suggested from the client code).
 3. **Project Codes** — a row-per-code table. Use **+ Add row** / **− Remove last row** to adjust. For each row: suffix, name, budget, Date Start, Date End, and status. Project codes are **optional for external and internal clients** (overhead / non-billable); at least one code is required for managed clients.
 
 **Click Import to Database** — the app creates only what is missing. It is safe to run multiple times; no duplicates are created.
@@ -573,7 +580,7 @@ Read-only. Use **5. Pipeline / CRM** to update pipeline entries.
 
 **Year-by-Year view:** Expands under each project. A **Sections to show** multiselect controls which columns are included. Available: Invoiced (€), Time Charges (€), Budget — Recurring (€), Paid (€), Write-offs (€). Each section is a per-year column set with a TOTAL column and TOTAL row.
 
-**Recurring Fees section:** Within each project code's expander, a **Recurring Fees** sub-section shows all defined recurring fees. Tabs: **Add Fee** (create a new recurring fee for the code), **Edit Fee** (update frequency, amount, dates, billing type), **Edit Occurrences** (inline mini-forms to adjust the amount/split on individual pending occurrences), **Cancel Fee** (deactivate the fee).
+**Recurring Fees section:** Within each project code's expander, a **Recurring Fees** sub-section shows all defined recurring fees. Tabs: **Add Fee** (create a new recurring fee for the code), **Edit Fee** (update frequency, amount, dates, billing type), **Edit Occurrences** (inline mini-forms to adjust the amount/split on individual pending occurrences), **Move Fee** (move the fee and its periods to another project code, e.g. if it was set up on the wrong project), **Cancel Fee** (deactivate the fee).
 
 **Project Close-out section:** Below the Recurring Fees section. Select any non-internal project (any status) to see a reconciliation summary: Budget, Time Charges, Invoiced (net), Write-offs, and Unrecovered Gap. Three tabs for resolution:
 - **Add Invoice (full flow)** — links to the Generate Invoice page for a full document workflow.
@@ -718,7 +725,8 @@ Receivable projects use `billing_arrangement = receivable` on the project. They 
 - Split info for third-party fees (split party and our share for the next period).
 - Project code, coverage start, expected end, notes.
 - **Upcoming (pending):** Next 6 pending occurrences. Each has an editable Amount (€) and Split (€) with a **💾 Save** button and a **Skip** button. A warning caption is shown for past-dated pending occurrences.
-- **History:** Last 5 non-pending occurrences (invoiced / skipped) with date, status, and amount.
+- **History:** Last 5 non-pending occurrences (invoiced / skipped) with date, status, and amount. Periods cleared by user input show as *Issued & paid (user input)*.
+- **Past periods already issued and paid:** mark past pending periods as issued and paid without an invoice (no revenue recorded), or undo that.
 - **Mark as invoiced manually:** Select a pending occurrence and pick the existing invoice (dropdown) it was billed on, to mark it invoiced without going through the Generate Invoice flow. The invoice must already be in the Invoice Log.
 
 **Summary Table:** Below all the expanders, a flat table lists every visible fee with key columns — client, project, description, billing type, frequency, base fee, next due date, next amount, invoiced count, pending count, and expected end.
@@ -888,6 +896,9 @@ Organised by topic area (Invoices, Projects, Time Tracking, Billing Basis, Annua
 | Delete a standalone prospect | **5. Pipeline / CRM** → Prospect Actions → 🗑 Delete Prospect |
 | Add or edit a recurring fee | **7. Project Overview** → project code → Recurring Fees |
 | Skip or manually mark a recurring occurrence | **12. Recurring Fees** → expand the fee |
+| Mark old recurring periods as issued and paid | **Action Centre** or **12. Recurring Fees** → *Mark issued and paid (user input)* |
+| Move a recurring fee to another project | **7. Project Overview** → Recurring Fees → fee → **Move Fee** |
+| Change who manages / invoices a project | **2. Clients & Projects** → Edit / delete a project → *Managed / billed by* |
 | Record a receivable payment | **11. Receivables** → expand the receivable → Record Payment |
 | Consultant team (Local / ICEE / Other) and Active/Inactive | **9. Time Tracking** → Consultant Teams tab |
 | Close out a project (verify + settle gap) | **7. Project Overview** → Project Close-out section |
@@ -919,7 +930,7 @@ Organised by topic area (Invoices, Projects, Time Tracking, Billing Basis, Annua
 | **internal client** | Non-billable overhead codes (e.g. internal projects, admin time). |
 | **Local team** | The Cyprus local team. Default filter on Billing Basis, Consultant Profiles, and Annual Review pages. |
 | **Prospect** | A pipeline entry with no linked client or project — added with minimal info when an engagement is not yet won. Converted to a project when won. |
-| **Billing arrangement** | `local` (we invoice the client), `receivable` (another Milliman entity bills; we receive a split) or `internal` (overhead, excluded from revenue). |
+| **Billing arrangement** | Shown as *Managed / billed by*: `local` / We invoice, `receivable` / Other office (another Milliman entity bills; we receive a transfer) or `internal` (overhead, excluded from revenue). |
 | **Recurring fee** | A fee attached to a project code that generates dated occurrences (monthly to annual), optionally indexed each year. |
 | **Active for Review** | The billing basis source (Auto or Manual) designated for use in the Annual Review for a given consultant and year. Set in the Saved Basis tab on **13. Billing Basis**. |
 | **Avg Annual Rate** | Weighted average billing rate for the year: SUM(non_z_charges) / SUM(non_z_hours). Used for the Productivity Bonus % calculation in preference to Hourly Rate. |

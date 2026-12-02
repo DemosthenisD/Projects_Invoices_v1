@@ -14,6 +14,7 @@ from datetime import date
 import streamlit as st
 import backend.db as db
 from shared.ui import require_auth, list_templates
+from shared.config import BILLING_ARRANGEMENTS, default_billing_arrangement, office_for_code
 
 require_auth()
 
@@ -106,6 +107,14 @@ templates = list_templates()
 p_tmpl   = col4.selectbox("Invoice Template", templates,
                            index=templates.index("template1_v3") if "template1_v3" in templates else 0)
 p_status = col5.selectbox("Status", PROJECT_STATUSES)
+_arr_default = default_billing_arrangement(c_code)
+p_arr = st.selectbox(
+    "Managed / billed by", list(BILLING_ARRANGEMENTS),
+    index=list(BILLING_ARRANGEMENTS).index(_arr_default),
+    format_func=BILLING_ARRANGEMENTS.get,
+    key=f"np_arr_{_arr_default}",
+    help=f"Suggested from client code {c_code or '—'} · office: {office_for_code(c_code) or 'unknown'}",
+)
 
 st.divider()
 
@@ -200,6 +209,7 @@ if st.button("Import to Database", type="primary"):
                 vat_pct=p_vat,
                 template=p_tmpl,
                 status=p_status,
+                billing_arrangement=p_arr,
             )
 
             # Check if project already existed

@@ -2,6 +2,30 @@
 
 ---
 
+## V1.7 — Action Centre follow-through (November 2026)
+
+> Who manages a project can now be set, unbilled time can be written off from the Action Centre, historical recurring invoices can be cleared without invoice details, and a recurring fee can be moved to another project.
+
+### New — Managed / billed by
+Projects now show and edit their **billing arrangement**: *We invoice*, *Other office (we receive a transfer)* or *Internal (not billed)*. It is a selector on **Clients & Projects** (add and edit, plus a **Billed by** column) and **Add New Project**, suggested from the client-code prefix (0478 = ours, 0009 = internal, any other office = other office; the office name is shown). Only projects we invoice appear in the Action Centre's unbilled-time list.
+
+### New — Action Centre
+- **Write off →** next to **Invoice →** on each unbilled project; opens Write-offs with the project selected.
+- **Mark issued and paid (user input)** for past recurring items: clears the reminder with no invoice number or date and records no revenue. Undo on **12. Recurring Fees**, where such periods show as *Issued & paid (user input)*.
+
+### New — Move a recurring fee
+Project Overview → Recurring Fees → **Move Fee** tab moves a fee, its periods and linked receivables to another project code. Projects without a code now link to **Project Codes**; Clients & Projects points to where recurring fees are set.
+
+### Fixes
+- Saving a project in Clients & Projects no longer resets its billing arrangement to *We invoice*.
+- Projects auto-created at time-sheet import for other offices' codes are no longer set to *We invoice*.
+- Recording or reversing a write-off refreshes the Action Centre immediately.
+
+### Data note
+Existing projects keep their stored setting. Review any non-0478 project still shown as *We invoice* (e.g. `0455BCG39_Default_Project`, `Misc`) using the new selector. No database schema change.
+
+---
+
 ## V1.6 — Time charge analysis (November 2026)
 
 > A new Analysis tab to reconcile time charges against invoices and write-offs by period, dated write-offs, and safer time-sheet re-imports.

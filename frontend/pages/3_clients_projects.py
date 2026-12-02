@@ -15,6 +15,7 @@ import streamlit as st
 import pandas as pd
 import backend.db as db
 from shared.ui import require_auth, list_templates, faceted_filters
+from shared.config import BILLING_ARRANGEMENTS, default_billing_arrangement, office_for_code
 
 require_auth()
 
@@ -189,12 +190,14 @@ with tab_projects:
     STATUS_PROJ_BADGE = {"Active": "🟢", "On Hold": "🟡", "Completed": "⚫", "Prospect": "🔵"}
 
     if filtered_summary:
+        arrangement = {p.id: p.billing_arrangement for p in db.get_projects()}
         table_rows = [
             {
                 "Status": STATUS_PROJ_BADGE.get(r["status"], ""),
                 **( {"Client": r["client_name"]} if show_all else {} ),
                 "Project": r["name"],
                 "Stage": r["status"],
+                "Billed by": BILLING_ARRANGEMENTS.get(arrangement.get(r["id"]), "—"),
                 "Country": r.get("client_country") or "—",
                 "Started": r["date_start"] or "—",
                 "VAT %": r["vat_pct"],
@@ -274,6 +277,15 @@ with tab_projects:
                                           value=19.0, step=1.0)
                 p_stat  = c2.selectbox("Status", PROJECT_STATUSES)
                 p_tmpl  = st.selectbox("Template", templates)
+                p_arr   = st.selectbox(
+                    "Managed / billed by", list(BILLING_ARRANGEMENTS),
+                    index=list(BILLING_ARRANGEMENTS).index(
+                        default_billing_arrangement(client_obj.client_code)),
+                    format_func=BILLING_ARRANGEMENTS.get,
+                    key=f"add_proj_arr_{client_obj.id}_{st.session_state['_add_proj_v']}",
+                    help=f"Client code {client_obj.client_code or '—'} · "
+                         f"office: {office_for_code(client_obj.client_code) or 'unknown'}",
+                )
                 add_btn = st.form_submit_button("Add project")
 
             if add_btn:
@@ -292,6 +304,7 @@ with tab_projects:
                             template=p_tmpl,
                             status=p_stat,
                             date_start=p_start.strip(),
+                            billing_arrangement=p_arr,
                         )
                         st.session_state["_add_proj_v"] += 1
                         st.session_state["_proj_msg"] = f"Project '{p_name.strip()}' added."
@@ -321,12 +334,20 @@ with tab_projects:
                 )
                 tmpl_idx = templates.index(proj.template) if proj.template in templates else 0
                 e_tmpl  = st.selectbox("Template", templates, index=tmpl_idx)
+                proj_code = next(c.client_code for c in db.get_clients() if c.id == proj.client_id)
+                e_arr   = st.selectbox(
+                    "Managed / billed by", list(BILLING_ARRANGEMENTS),
+                    index=list(BILLING_ARRANGEMENTS).index(proj.billing_arrangement),
+                    format_func=BILLING_ARRANGEMENTS.get,
+                )
+                st.caption(f"Client code {proj_code or '—'} · "
+                           f"office: {office_for_code(proj_code) or 'unknown'}")
                 col_save, col_del, _ = st.columns([1, 1, 4])
                 save   = col_save.form_submit_button("Save")
                 delete = col_del.form_submit_button("Delete", type="secondary")
 
             if save:
-                closed = db.update_project(proj.id, e_desc, e_vat, e_tmpl, e_stat, e_start)
+                closed = db.update_project(proj.id, e_desc, e_vat, e_tmpl, e_stat, e_start, e_arr)
                 msg = "Updated."
                 if closed:
                     msg += f" {closed} project code(s) automatically set to Completed."
@@ -346,6 +367,14 @@ with tab_projects:
 
             # ---- Budget breakdown by project codes ----
             codes = db.get_project_codes(project_id=proj.id)
+            st.caption("Recurring fees (amount, frequency, start and end dates) are set per project code.")
+            if codes:
+                st.page_link("pages/10_project_overview.py",
+                             label="Set them in Project Overview → Recurring Fees", icon="🔁")
+            else:
+                st.page_link("pages/6_project_codes.py",
+                             label="This project has no project code. Add one first in Project Codes",
+                             icon="🔑")
             if codes:
                 st.divider()
                 st.caption("**Budget by project code**")

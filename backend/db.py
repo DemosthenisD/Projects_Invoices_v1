@@ -19,7 +19,7 @@ from shared.models import (
     ConsultantProfile, AnnualSalaryHistory, BillingBasis, ReviewScore,
     RecurringFee, RecurringFeeOccurrence, Receivable, ReceivablePayment,
 )
-from shared.config import DB_PATH, load_office_codes
+from shared.config import DB_PATH, load_office_codes, default_billing_arrangement
 
 # Loaded once at module import; reflects file state at server start.
 # 0009 (NotBillable) is handled separately in code; not expected in this dict.
@@ -883,14 +883,17 @@ def add_project(client_id: int, name: str, description: str = "",
 
 def update_project(project_id: int, description: str, vat_pct: float,
                    template: str, status: str, date_start: str = "",
-                   billing_arrangement: str = "local") -> int:
-    """Update project fields. Returns count of project codes auto-closed (0 if no auto-close)."""
+                   billing_arrangement: str | None = None) -> int:
+    """Update project fields. Returns count of project codes auto-closed (0 if no auto-close).
+
+    billing_arrangement=None keeps the stored value.
+    """
     closed_count = 0
     with get_connection() as conn:
         old = conn.execute("SELECT status FROM projects WHERE id=?", (project_id,)).fetchone()
         conn.execute(
             "UPDATE projects SET description=?, vat_pct=?, template=?, status=?, "
-            "date_start=?, billing_arrangement=? WHERE id=?",
+            "date_start=?, billing_arrangement=COALESCE(?, billing_arrangement) WHERE id=?",
             (description, vat_pct, template, status, date_start, billing_arrangement, project_id)
         )
         if status == "Completed" and old and old["status"] != "Completed":
@@ -1997,6 +2000,7 @@ def quick_setup_external_codes(items: list[dict]) -> dict:
                 description=f"Auto-created placeholder for client code {client_code}",
                 vat_pct=0.0,
                 status="Active",
+                billing_arrangement=default_billing_arrangement(client_code),
             )
             created_projects += 1
 
@@ -3633,6 +3637,46 @@ def skip_occurrence(occurrence_id: int, note: str = "") -> None:
         conn.execute(
             "UPDATE recurring_fee_occurrences SET status='skipped', notes=? WHERE id=?",
             (note, occurrence_id)
+        )
+
+
+# Marks an occurrence confirmed by the user as issued and paid, with no invoice linked
+SETTLED_NOTE = "User input: issued and paid"
+
+
+def settle_occurrences(occurrence_ids: list[int]) -> int:
+    """Mark pending occurrences as issued and paid on user input. Returns count changed."""
+    with get_connection() as conn:
+        cur = conn.executemany(
+            "UPDATE recurring_fee_occurrences SET status='invoiced', invoice_id=NULL, notes=? "
+            "WHERE id=? AND status='pending'",
+            [(SETTLED_NOTE, i) for i in occurrence_ids]
+        )
+    return cur.rowcount
+
+
+def unsettle_occurrences(occurrence_ids: list[int]) -> int:
+    """Undo settle_occurrences. Invoice-linked occurrences are left alone."""
+    with get_connection() as conn:
+        cur = conn.executemany(
+            "UPDATE recurring_fee_occurrences SET status='pending', notes='' "
+            "WHERE id=? AND status='invoiced' AND invoice_id IS NULL AND notes=?",
+            [(i, SETTLED_NOTE) for i in occurrence_ids]
+        )
+    return cur.rowcount
+
+
+def move_recurring_fee(fee_id: int, project_code_id: int) -> None:
+    """Re-attach a fee (with its occurrences and their receivables) to another project code."""
+    with get_connection() as conn:
+        conn.execute("UPDATE recurring_fees SET project_code_id=? WHERE id=?",
+                     (project_code_id, fee_id))
+        conn.execute(
+            "UPDATE receivables SET project_code_id=?, "
+            "project_id=(SELECT project_id FROM project_codes WHERE id=?) "
+            "WHERE occurrence_id IN "
+            "(SELECT id FROM recurring_fee_occurrences WHERE recurring_fee_id=?)",
+            (project_code_id, project_code_id, fee_id)
         )
 
 

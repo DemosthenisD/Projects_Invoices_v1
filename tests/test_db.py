@@ -538,3 +538,57 @@ def test_time_entry_conflicts_and_replace(tmp_db):
     assert db.replace_time_entries([revised]) == 1
     e = db.get_time_entries(project_id=pid)[0]
     assert (e.non_z_charges, e.non_z_hours) == (1200, 9)
+
+
+def test_update_project_keeps_billing_arrangement(tmp_db):
+    db = tmp_db
+    cid = db.add_client("Acme")
+    pid = db.add_project(cid, "Alpha", billing_arrangement="receivable")
+    db.update_project(pid, "d", 19.0, "t", "Active")
+    assert db.get_projects(client_id=cid)[0].billing_arrangement == "receivable"
+    db.update_project(pid, "d", 19.0, "t", "Active", billing_arrangement="internal")
+    assert db.get_projects(client_id=cid)[0].billing_arrangement == "internal"
+
+
+@pytest.mark.parametrize("code,expected", [
+    ("0478ABC01", "local"), ("0455BCG39", "receivable"), ("0009MSC00", "internal"),
+])
+def test_quick_setup_sets_arrangement_from_code_prefix(tmp_db, code, expected):
+    db = tmp_db
+    db.quick_setup_external_codes([{"client_code": code, "client_suffix": "00"}])
+    assert db.get_projects()[0].billing_arrangement == expected
+
+
+def test_settle_and_unsettle_occurrences(tmp_db):
+    db = tmp_db
+    _, pid = _setup_project_with_code(db)
+    code_id = db.get_project_codes(project_id=pid)[0].id
+    fee = db.add_recurring_fee(code_id, "Licence", 1000.0, "annual", "2022-01-01")
+    first, second = db.get_occurrences(fee)[:2]
+    # an occurrence already linked to an invoice must never be touched by undo
+    db.invoice_occurrence(second["id"], notes="linked elsewhere")
+    assert db.settle_occurrences([first["id"], second["id"]]) == 1
+    occ = db.get_occurrences(fee)[0]
+    assert (occ["status"], occ["invoice_id"], occ["notes"]) == ("invoiced", None, db.SETTLED_NOTE)
+    assert first["id"] not in [o["id"] for o in db.get_pending_occurrences(days_ahead=30)]
+    assert db.get_invoices() == []  # no revenue is created
+    assert db.unsettle_occurrences([first["id"], second["id"]]) == 1
+    assert [o["status"] for o in db.get_occurrences(fee)[:2]] == ["pending", "invoiced"]
+
+
+def test_move_recurring_fee(tmp_db):
+    db = tmp_db
+    cid, pid = _setup_project_with_code(db)
+    code_id = db.get_project_codes(project_id=pid)[0].id
+    other = db.add_project(cid, "Other")
+    other_code = db.add_project_code(project_id=other, client_suffix="02")
+    fee = db.add_recurring_fee(code_id, "Licence", 1000.0, "annual", "2022-01-01")
+    before = db.get_occurrences(fee)
+    rid = db.add_receivable(pid, "r", 100.0, "2022-01-01", project_code_id=code_id,
+                            occurrence_id=before[0]["id"])
+    db.move_recurring_fee(fee, other_code)
+    assert db.get_recurring_fees_for_project(pid) == []
+    assert [f["id"] for f in db.get_recurring_fees_for_project(other)] == [fee]
+    assert db.get_occurrences(fee) == before
+    moved = next(r for r in db.get_receivables(project_id=other) if r["id"] == rid)
+    assert moved["project_code_id"] == other_code

@@ -405,7 +405,15 @@ rf_proj_id = st.selectbox(
     key="rf_proj_sel",
 )
 
+if _msg := st.session_state.pop("_rf_move_msg", None):
+    st.success(_msg)
+
 if rf_proj_id is not None:
+    # Possible destinations when moving a fee: every code of the listed projects
+    move_codes = {
+        pc.id: f"{proj_labels[pc.project_id]} — {pc.client_code}{pc.client_suffix}"
+        for pc in db.get_project_codes() if pc.project_id in proj_labels
+    }
     codes = db.get_project_codes(project_id=rf_proj_id)
     fees  = db.get_recurring_fees_for_project(rf_proj_id, ensure_occurrences=True)
 
@@ -448,7 +456,7 @@ if rf_proj_id is not None:
                     if past_pending:
                         st.caption(
                             f"⚠️ {len(past_pending)} past pending occurrence(s) — "
-                            "mark as invoiced or skip on the Recurring Fees page."
+                            "mark as issued and paid, or link to an invoice, on the Recurring Fees page."
                         )
                     if next3:
                         df_occ = pd.DataFrame(next3)[["due_date", "amount", "split_amount", "status"]]
@@ -461,7 +469,30 @@ if rf_proj_id is not None:
                             st.caption(f"… and {len(upcoming) - 3} more upcoming")
 
                 if fee["status"] == "Active":
-                    tab_edit, tab_occs, tab_cancel = st.tabs(["Edit Fee", "Edit Occurrences", "Cancel Fee"])
+                    tab_edit, tab_occs, tab_move, tab_cancel = st.tabs(
+                        ["Edit Fee", "Edit Occurrences", "Move Fee", "Cancel Fee"])
+
+                    with tab_move:
+                        st.caption(
+                            "Move this fee and all its periods to another project code. "
+                            "Periods already linked to invoices stay linked to them. "
+                            "A target project must be Active and have a project code."
+                        )
+                        target = st.selectbox(
+                            "Move to",
+                            [c for c in move_codes if c != fee["project_code_id"]],
+                            index=None, format_func=move_codes.get,
+                            placeholder="— choose project and code —",
+                            key=f"move_to_{fee['id']}",
+                        )
+                        st.page_link("pages/6_project_codes.py",
+                                     label="Project not listed? Add a code in Project Codes", icon="🔑")
+                        if st.button("Move fee", key=f"move_rf_{fee['id']}", disabled=target is None):
+                            db.move_recurring_fee(fee["id"], target)
+                            st.session_state["_rf_move_msg"] = (
+                                f"'{fee['description']}' moved to {move_codes[target]}.")
+                            st.cache_data.clear()
+                            st.rerun()
 
                     with tab_edit:
                         with st.form(key=f"edit_rf_{fee['id']}"):
@@ -567,6 +598,7 @@ if rf_proj_id is not None:
     with st.expander("➕ Add Recurring Fee", expanded=len(fees) == 0):
         if not codes:
             st.warning("No project codes found for this project — add codes first.")
+            st.page_link("pages/6_project_codes.py", label="Add a code in Project Codes", icon="🔑")
         else:
             code_opts = {
                 pc.id: f"{pc.client_code}{pc.client_suffix}"

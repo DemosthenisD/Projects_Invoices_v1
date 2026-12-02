@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import streamlit as st
 import pandas as pd
 import backend.db as db
-from shared.ui import require_auth, go_invoice, fmt_date
+from shared.ui import require_auth, go_invoice, go_write_off, fmt_date
 
 require_auth()
 
@@ -147,6 +147,8 @@ with st.expander(f"🧾 Overdue invoices ({len(overdue_inv)})", expanded=bool(ov
         st.caption(f"No invoice is more than {overdue_days} days old and unpaid.")
 
 with st.expander(f"🔁 Recurring invoices to raise — overdue or due in 30 days ({len(rec_due)})", expanded=bool(rec_due)):
+    if _msg := st.session_state.pop("_ac_msg", None):
+        st.success(_msg)
     if rec_due:
         for o in rec_due:
             late = o["due_date"] < today.isoformat()
@@ -156,6 +158,22 @@ with st.expander(f"🔁 Recurring invoices to raise — overdue or due in 30 day
             c2.write(f"€{float(o['amount']):,.2f}")
             if c3.button("Invoice this →", key=f"ac_rec_{o['id']}", use_container_width=True):
                 go_invoice(o["project_id"], o["id"])
+        if rec_overdue:
+            labels = {o["id"]: f"{o['client_name']} — {o['project_name']} · {o['fee_description']} · "
+                               f"due {fmt_date(o['due_date'])} · €{float(o['amount']):,.0f}"
+                      for o in rec_overdue}
+            with st.form("ac_settle", clear_on_submit=True):
+                picked = st.multiselect(
+                    "Past items already issued and paid (no invoice number or date needed)",
+                    list(labels), format_func=labels.get,
+                )
+                st.caption("Clears the reminder only: no invoice or revenue is recorded. "
+                           "Undo on the Recurring Fees page.")
+                if st.form_submit_button("Mark issued and paid (user input)") and picked:
+                    n = db.settle_occurrences(picked)
+                    st.session_state["_ac_msg"] = f"{n} item(s) marked as issued and paid."
+                    st.cache_data.clear()
+                    st.rerun()
     else:
         st.caption("No recurring invoices due in the next 30 days.")
 
@@ -181,14 +199,17 @@ with st.expander(f"🎯 Prospects to chase - overdue next action or stale ({len(
 with st.expander(f"⏱️ Active projects with time charged but not invoiced ({len(unbilled)})", expanded=bool(unbilled)):
     st.caption("Time charges − write-offs − invoiced, for active projects we invoice directly. "
                "Large gaps may mean an invoice is due, or a write-off / close-out is needed "
-               "(Project Overview → Project Close-out).")
+               "(Project Overview → Project Close-out). If another office manages a project, change "
+               "“Managed / billed by” in Clients & Projects.")
     if unbilled:
         for r in unbilled[:15]:
-            c1, c2, c3 = st.columns([6, 2, 2])
+            c1, c2, c3, c4 = st.columns([5, 2, 1.5, 1.5])
             c1.markdown(f"**{r['Client']} — {r['Project']}**")
             c2.write(f"€{r['Not yet invoiced (€)']:,.0f}")
             if c3.button("Invoice →", key=f"ac_unb_{r['project_id']}", use_container_width=True):
                 go_invoice(r["project_id"])
+            if c4.button("Write off →", key=f"ac_wo_{r['project_id']}", use_container_width=True):
+                go_write_off(r["project_id"])
         if len(unbilled) > 15:
             st.caption(f"… and {len(unbilled) - 15} more")
     else:

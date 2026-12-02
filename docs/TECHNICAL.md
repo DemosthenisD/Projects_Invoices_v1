@@ -467,6 +467,17 @@ Individual receipts against a receivable.
 
 ---
 
+## V1.7 Additions
+
+- `shared/config.py`: `BILLING_ARRANGEMENTS` (value → label), `default_billing_arrangement(client_code)` (0478/empty → `local`, 0009 → `internal`, other numeric prefix → `receivable`), `office_for_code(client_code)`.
+- `db.update_project(..., billing_arrangement=None)`: `None` keeps the stored value (previously the default `"local"` overwrote it on every save). `quick_setup_external_codes` sets the arrangement from the code prefix.
+- `db.settle_occurrences(ids)` / `unsettle_occurrences(ids)`: pending → `invoiced` with `invoice_id` NULL and `notes = SETTLED_NOTE` ("User input: issued and paid"), and back. Undo only touches rows with that note and no invoice. Pending-based queries (forecast, reminders) no longer include settled rows; invoice-based revenue is unaffected.
+- `db.move_recurring_fee(fee_id, project_code_id)`: re-points the fee and any receivables linked to its occurrences.
+- `shared.ui.go_write_off(project_id)` sets `st.session_state["wo_prefill"]`; `8_write_offs.py` consumes it to pre-select client and project.
+- No schema change.
+
+---
+
 ## V1.6 Additions
 
 - `write_offs.effective_date` (TEXT, YYYY-MM-DD). Added by migration in `init_db()` and back-filled from `created_at`. `add_write_off_simple/project/adhoc` take an optional `effective_date` (default today); `update_write_off_date(id, date)` edits it; `WriteOff.effective_date` on the model.

@@ -46,6 +46,9 @@ def _load():
 
 fees = _load()
 
+if _msg := st.session_state.pop("_rf_msg", None):
+    st.success(_msg)
+
 if not fees:
     st.info("No active recurring fees found. Add fees via **Project Overview**.")
     st.stop()
@@ -204,7 +207,8 @@ for fee in filtered:
             if past_occ:
                 df_hist = pd.DataFrame([{
                     "Date":   o["due_date"],
-                    "Status": o["status"].capitalize(),
+                    "Status": ("Issued & paid (user input)" if o["notes"] == db.SETTLED_NOTE
+                               else o["status"].capitalize()),
                     "€":      f"{float(o['amount']):,.0f}",
                 } for o in past_occ[-5:]])
                 st.dataframe(df_hist, use_container_width=True, hide_index=True)
@@ -212,6 +216,35 @@ for fee in filtered:
                     st.caption(f"Showing last 5 of {len(past_occ)}")
             else:
                 st.caption("No past occurrences yet.")
+
+        # ---- Past periods settled on user input ------------------
+        past_pending = [o for o in past_occ if o["status"] == "pending"]
+        settled = [o for o in occurrences
+                   if o["status"] == "invoiced" and o["invoice_id"] is None
+                   and o["notes"] == db.SETTLED_NOTE]
+        if past_pending or settled:
+            st.markdown("---")
+            st.markdown("**Past periods already issued and paid**")
+            st.caption(
+                "Clears the reminder without an invoice number or date: no invoice or revenue "
+                "is recorded. To link a real invoice later, undo first."
+            )
+            for rows, form_key, label, button, action, done in (
+                (past_pending, "settle", "Past pending periods", "Mark issued and paid (user input)",
+                 db.settle_occurrences, "marked as issued and paid"),
+                (settled, "unsettle", "Marked by user input", "Undo (back to pending)",
+                 db.unsettle_occurrences, "returned to pending"),
+            ):
+                if not rows:
+                    continue
+                labels = {o["id"]: f"{o['due_date']}  (€{float(o['amount']):,.0f})" for o in rows}
+                with st.form(key=f"{form_key}_{fee['id']}", clear_on_submit=True):
+                    picked = st.multiselect(label, list(labels), format_func=labels.get)
+                    if st.form_submit_button(button) and picked:
+                        n = action(picked)
+                        st.session_state["_rf_msg"] = f"{fee['description']}: {n} period(s) {done}."
+                        st.cache_data.clear()
+                        st.rerun()
 
         # ---- Manual invoice tab ---------------------------------
         st.markdown("---")
