@@ -1,5 +1,5 @@
 @echo off
-title InvoiceApp — v1.7 ux/improvements (port 8504)
+title InvoiceApp — v1.7 main (port 8504)
 cd /d "%~dp0"
 
 :: Read current git branch so we can display it
@@ -17,8 +17,8 @@ echo  =========================================
 echo.
 
 :: Warn if not on the expected branch
-if /i not "%BRANCH%"=="ux/improvements" (
-    echo  WARNING: expected branch ux/improvements
+if /i not "%BRANCH%"=="main" (
+    echo  WARNING: expected branch main
     echo  but you are on: %BRANCH%
     echo  Switch branches or use another launcher.
     echo.
