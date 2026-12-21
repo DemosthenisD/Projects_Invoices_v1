@@ -385,6 +385,30 @@ def test_update_invoice_rejects_duplicate_id_and_unknown_field(tmp_db):
     assert db.invoice_number_exists(2026, "6") and not db.invoice_number_exists(2026, "6", exclude_id=iid + 1)
 
 
+def test_invoice_number_check_ignores_leading_zeros(tmp_db):
+    db = tmp_db
+    assert db.normalise_invoice_number("03") == db.normalise_invoice_number("3") == db.normalise_invoice_number(" 003 ") == "3"
+    assert db.normalise_invoice_number("ABC-01") == "ABC-01"   # non-numeric IDs are only trimmed
+    cid, p1, p2, iid = _inv_setup(db)                          # iid is invoice "5" in 2026
+    other = db.add_invoice(cid, "3", 2026, "2026-04-12", 10.0, 1.9)
+    assert db.invoice_number_exists(2026, "03") and db.invoice_number_exists(2026, "003")
+    assert not db.invoice_number_exists(2026, "03", exclude_id=other)   # own number is not a clash
+    assert not db.invoice_number_exists(2025, "03")                     # still scoped to the year
+    with pytest.raises(ValueError):
+        db.update_invoice(iid, {"invoice_number": "03"})                # would clash with "3"
+    db.update_invoice(iid, {"invoice_number": "07"})                    # stored as entered
+    assert db.invoice_number_exists(2026, "7") and db.get_invoice_by_number("07")["id"] == iid   # stored as entered
+
+
+def test_bulk_import_skips_duplicate_ignoring_leading_zeros(tmp_db):
+    db = tmp_db
+    cid = db.add_client("Acme")
+    db.add_invoice(cid, "3", 2026, "2026-04-12", 10.0, 1.9)
+    rec = {"invoice_number": "03", "year": 2026, "date": "2026-04-13", "amount": 5.0}
+    result = db.bulk_import_invoices([rec])
+    assert result["inserted"] == 0 and result["skipped"] == 1
+
+
 def test_update_invoice_number_repoints_credit_notes(tmp_db):
     db = tmp_db
     cid, p1, p2, iid = _inv_setup(db)

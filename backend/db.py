@@ -1104,14 +1104,29 @@ EDITABLE_INVOICE_FIELDS = (
 )
 
 
+def normalise_invoice_number(invoice_number) -> str:
+    """Canonical form of an Invoice ID for comparison: '03', '3' and '003' are the same number.
+
+    Only digits-only IDs are normalised (leading zeros dropped); anything else is just trimmed.
+    The ID is still stored exactly as entered - this is for duplicate checks, not for storage.
+    """
+    s = str(invoice_number).strip()
+    return str(int(s)) if s.isdigit() else s
+
+
+def _invoice_number_taken(conn, year: int, invoice_number, exclude_id: int | None = None) -> bool:
+    """True if another invoice in `year` has the same Invoice ID, ignoring leading zeros."""
+    target = normalise_invoice_number(invoice_number)
+    rows = conn.execute(
+        "SELECT invoice_number FROM invoices WHERE year=? AND id != ?", (year, exclude_id or 0)
+    ).fetchall()
+    return any(normalise_invoice_number(r["invoice_number"]) == target for r in rows)
+
+
 def invoice_number_exists(year: int, invoice_number: str, exclude_id: int | None = None) -> bool:
-    """True if another invoice already uses this Invoice ID in the given year."""
+    """True if another invoice already uses this Invoice ID in the given year ('03' == '3')."""
     with get_connection() as conn:
-        row = conn.execute(
-            "SELECT 1 FROM invoices WHERE year=? AND invoice_number=? AND id != ? LIMIT 1",
-            (year, str(invoice_number).strip(), exclude_id or 0),
-        ).fetchone()
-    return row is not None
+        return _invoice_number_taken(conn, year, invoice_number, exclude_id)
 
 
 def _audit(conn, invoice_id: int, action: str, field: str, old, new, reason: str) -> None:
@@ -1168,10 +1183,7 @@ def update_invoice(invoice_id: int, changes: dict, reason: str = "",
 
         number = new.get("invoice_number", old["invoice_number"])
         year = new.get("year", old["year"])
-        if ("invoice_number" in new or "year" in new) and conn.execute(
-            "SELECT 1 FROM invoices WHERE year=? AND invoice_number=? AND id != ?",
-            (year, number, invoice_id),
-        ).fetchone():
+        if ("invoice_number" in new or "year" in new) and _invoice_number_taken(conn, year, number, invoice_id):
             raise ValueError(f"Invoice ID {number}/{year} is already used by another invoice")
 
         sets = ", ".join(f"{k}=?" for k in new)
@@ -1278,7 +1290,7 @@ def bulk_import_invoices(records: list[dict]) -> dict:
 
     Each record dict should contain the columns from the template.
     Returns {inserted, skipped, errors} counts.
-    Duplicates (same invoice_number + year) are skipped.
+    Duplicates (same invoice_number + year, ignoring leading zeros) are skipped.
     """
     inserted = skipped = 0
     errors = []
@@ -1301,10 +1313,7 @@ def bulk_import_invoices(records: list[dict]) -> dict:
                 errors.append(f"Row missing invoice_number or year: {rec}")
                 continue
             with get_connection() as conn:
-                existing = conn.execute(
-                    "SELECT id FROM invoices WHERE invoice_number=? AND year=?",
-                    (inv_num, year)
-                ).fetchone()
+                existing = _invoice_number_taken(conn, year, inv_num)
                 if existing:
                     skipped += 1
                     continue
