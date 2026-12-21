@@ -41,3 +41,6 @@ DB_Tbls_Structure/*.csv
 DB_Tbls_Structure/*.xlsx
 DB_Tbls_Structure/*.xls
 DB_Tbls_Structure/~$*
+
+# Admin-register reconciliation reports and registers (client financial data)
+reconciliation/

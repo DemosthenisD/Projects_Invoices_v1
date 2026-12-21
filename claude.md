@@ -1,103 +1,55 @@
-# CLAUDE.md
+# CLAUDE.md — InvoiceApp
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for Claude Code when working in this repo. Rewritten 2026-12-21 for v1.7 (the previous file described an unrelated IFRS17 unit-test repo).
 
-## Purpose
+The workspace behavioural guidelines (Think Before Coding, Simplicity First, Surgical Changes, Goal-Driven Execution) come from `GitProject/CLAUDE.md`, which Claude Code loads automatically for this folder. They are not repeated here.
 
-This repo contains unit tests for the IFRS17 Tool. The focus is on building and validating test combinations, not on application logic.
+## What this is
 
-## Commands
+DD's personal invoicing and project-billing tool: **Streamlit + SQLite**, single user, runs locally. It issues invoices (DOCX/PDF), logs them, tracks payments, links invoices to project codes, manages recurring fees, imports time charges, records write-offs, and holds the pipeline/CRM and annual-review modules.
+
+- **Current version: v1.7** (tag `v1.7`, 2026-12-02), branch `ux/improvements`. Earlier tags: `v1.2-pre-refactor`, `v1.3`, `v1.6`.
+- **Live database:** `data/invoiceapp.db` (git-ignored, contains sensitive data). `data/invoices.db` is an empty placeholder: ignore it.
+- **Project record:** `../PROJECTS/InvoiceApp/` (`PROJECT.md` history, `CONTROL.md` owners and order of work). Read `CONTROL.md` before any work.
+
+## Run, test, back up
 
 ```bash
-npm install          # install dependencies
-npm run dev          # start dev server
-npm run build        # build the project
-npm run test         # run all tests
-npm run test <path>  # run a single test file
+streamlit run frontend/App.py            # always from the repo root, never from frontend/
+python -m pytest tests/ -v               # 50 tests, pass as of 2026-12-21; use temp databases
 ```
 
-Git pushes require explicit user confirmation (configured in `.claude/settings.json`).
+- **Use Python 3.12** (`C:\Users\d.demosthenous\AppData\Local\Programs\Python\Python312\python.exe`, where streamlit, pandas and pytest are installed). The default `python` on this PC is 3.14 and lacks them.
 
-## Architecture
+- Launcher for v1.7: `launch_app_v1.7.bat` (port 8504, expects branch `ux/improvements`). Other launchers (`launch_app.bat`, `_dev`, `_ux`, `_v1.3`, `_v1.4`, `_v1.6`) are older or branch-specific.
+- Secrets in `.streamlit/secrets.toml` (login, ConvertAPI key for PDF, optional `backup_dir`). Never read, print or commit them.
+- **Before any script that writes to the database:** use *Data Tables → Backup now* in the app, or copy `data/invoiceapp.db` first.
 
-Use the following top-level folders:
-- `frontend/` — UI components and views
-- `backend/` — server-side logic and APIs
-- `shared/` — types, utilities, and constants shared across frontend and backend
+## Layout
 
-Do not reorganise files across these folders unless there is a clear reason.
-
-## Repo Rules
-
-- Keep the repo small and focused.
-- Prefer small, focused files and functions; reuse existing patterns before adding new ones.
-- Explain the plan before making major changes.
-- Review design and architecture before finalising implementation.
-- Run tests before suggesting a task is complete.
-- Always ask before pushing to GitHub.
-
----
-
-## General Behavioral Guidelines
-
-*Workspace-level guidelines from `GitProject/CLAUDE.md`. Bias toward caution over speed; use judgment for trivial tasks.*
-
-### 1. Think Before Coding
-
-**Don't assume. Don't hide confusion. Surface tradeoffs.**
-
-Before implementing:
-- State your assumptions explicitly. If uncertain, ask.
-- If multiple interpretations exist, present them — don't pick silently.
-- If a simpler approach exists, say so. Push back when warranted.
-- If something is unclear, stop. Name what's confusing. Ask.
-
-### 2. Simplicity First
-
-**Minimum code that solves the problem. Nothing speculative.**
-
-- No features beyond what was asked.
-- No abstractions for single-use code.
-- No "flexibility" or "configurability" that wasn't requested.
-- No error handling for impossible scenarios.
-- If you write 200 lines and it could be 50, rewrite it.
-
-Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
-
-### 3. Surgical Changes
-
-**Touch only what you must. Clean up only your own mess.**
-
-When editing existing code:
-- Don't "improve" adjacent code, comments, or formatting.
-- Don't refactor things that aren't broken.
-- Match existing style, even if you'd do it differently.
-- If you notice unrelated dead code, mention it — don't delete it.
-
-When your changes create orphans:
-- Remove imports/variables/functions that YOUR changes made unused.
-- Don't remove pre-existing dead code unless asked.
-
-The test: Every changed line should trace directly to the user's request.
-
-### 4. Goal-Driven Execution
-
-**Define success criteria. Loop until verified.**
-
-Transform tasks into verifiable goals:
-- "Add validation" → "Write tests for invalid inputs, then make them pass"
-- "Fix the bug" → "Write a test that reproduces it, then make it pass"
-- "Refactor X" → "Ensure tests pass before and after"
-
-For multi-step tasks, state a brief plan:
 ```
-1. [Step] → verify: [check]
-2. [Step] → verify: [check]
-3. [Step] → verify: [check]
+frontend/App.py, frontend/pages/   Streamlit pages 0-19 (0 Generate Invoice ... 19 Action Centre)
+backend/db.py                      ALL database access (connection, schema/migrations, CRUD)
+backend/invoice_gen.py             DOCX placeholder fill + PDF conversion
+backend/excel_io.py                Excel import/export
+shared/                            config, models (dataclasses), ui helpers
+templates/                         .docx invoice templates
+exports/                           generated invoices (git-ignored)
+docs/                              USER_MANUAL.md, TECHNICAL.md, RELEASE_NOTES.md
+scripts/                           one-off utilities and reconciliation tools
+tests/                             pytest
+Updated_Invoice_v2/                legacy Excel-based version (history only)
 ```
 
-Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
+Schema reference: the `invoices-app` skill (`.claude/skills/invoices-app/SKILL.md`). Dev agent: `.claude/agents/invoice-devcopilot.md`. Read-only data questions: `.claude/agents/reporting-analyst.md`.
 
----
+## Rules specific to this repo
 
-**These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
+1. **Invoice data is changed through `backend/db.py` functions, not raw SQL.** Invoice corrections go through `update_invoice` (audited into `invoice_audit`, with a reason), voids through `cancel_invoice`, payments through `add_payment` / `delete_payments`, project-code links through `upsert_invoice_allocations`, recurring links through `invoice_occurrence`. Do not UPDATE the `invoices` table directly.
+2. **Invoice numbers are text and are issued by the admin register, which is authoritative** for number, amount, date and paid status (DD, 2026-12-21). `03`, `3` and `003` are the same number; only presentation differs. Duplicate checks ignore leading zeros (`db.normalise_invoice_number`, used by `invoice_number_exists`, `update_invoice` and bulk import; fixed 2026-12-21). IDs are stored exactly as entered. `get_invoice_by_number` (credit-note lookup) still matches the exact string.
+3. **Everything else links by internal `id`** (payments, allocations, recurring occurrences, audit). Only credit notes store a number as text (`related_invoice_number`); `update_invoice` rewrites it on renumbering. Number uniqueness is per `(year, invoice_number)`, so swapping two numbers needs a temporary value.
+4. **Schema changes** are additive migrations in `db.init_db()`; they run at start-up. Add a test and a note in `docs/TECHNICAL.md`.
+5. **Releases:** update `docs/RELEASE_NOTES.md`, `README.md`, `docs/USER_MANUAL.md` and the in-app How to Use page together, then tag. Known gap: README (says V1.3), ARCHITECTURE (pages 0-11 only) and the manual / How to Use page are not yet confirmed as v1.7.
+6. Run the tests before saying a task is done. **Always ask before `git push`.**
+7. Treat `Review/`, `exports/`, `data/` and `_timecharges/` as sensitive (HR and client data): never commit, never paste contents into external services. See `SENSITIVE_FILES.md`.
+8. Leave the unrelated untracked files alone unless asked (`SETUP.md`, `project_status_review*.md`, `reporting-analyst.md`, `report-registry.md`, `template_other/`).
