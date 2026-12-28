@@ -1,5 +1,5 @@
 @echo off
-title InvoiceApp — Production (port 8501)
+title InvoiceApp — main, older launcher (port 8501)
 cd /d "%~dp0"
 
 :: Read current git branch so we can display it
@@ -8,17 +8,18 @@ if "%BRANCH%"=="" set BRANCH=unknown
 
 echo.
 echo  =========================================
-echo   InvoiceApp — PRODUCTION
+echo   InvoiceApp — main (older launcher)
+echo   Current launcher: launch_app_v1.7.bat
 echo   Branch : %BRANCH%
 echo   URL    : http://localhost:8501
 echo   Close this window to stop the app.
 echo  =========================================
 echo.
 
-:: Warn if not on main, since this launcher is intended for production
+:: Warn if not on main (this launcher runs the same app as launch_app_v1.7.bat, on port 8501)
 if /i not "%BRANCH%"=="main" (
     echo  WARNING: you are NOT on the main branch.
-    echo  If you want production, run: git checkout main
+    echo  To switch, run: git checkout main
     echo.
     pause
 )
