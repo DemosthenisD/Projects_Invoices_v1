@@ -467,6 +467,15 @@ Individual receipts against a receivable.
 
 ---
 
+## After V1.7
+
+- Schema: `projects.po_number` and `invoices.po_number` (TEXT, default ''), added by migration in `init_db()`.
+- Templates `*_v5` add `{{placeholder_po}}`. `shared.ui.latest_template(name, available)` picks the newest version of a template family on Generate Invoice.
+- `invoice_gen.fill_placeholders` turns a multi-line value into one paragraph per line.
+- `db.get_linked_invoice_ids()`: invoices already linked to a recurring-fee occurrence.
+
+---
+
 ## V1.7 Additions
 
 - `shared/config.py`: `BILLING_ARRANGEMENTS` (value → label), `default_billing_arrangement(client_code)` (0478/empty → `local`, 0009 → `internal`, other numeric prefix → `receivable`), `office_for_code(client_code)`.

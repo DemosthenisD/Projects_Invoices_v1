@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import streamlit as st
 import backend.db as db
 from backend.invoice_gen import generate_invoice, convert_to_pdf
-from shared.ui import require_auth, list_templates
+from shared.ui import require_auth, list_templates, latest_template
 
 require_auth()
 
@@ -254,6 +254,12 @@ with _details:
         default_vat_pct = 0.0
         default_template = "template1_v3"
 
+    po_number = st.text_input(
+        "Purchase Order No (optional)",
+        value=project.po_number if project else "",
+        key=f"gi_po_{project.id if project else 0}",
+        help="Pre-filled from the project. Printed on the invoice when filled in.",
+    )
     description = st.text_area("Description (shown on invoice)", value=default_description, height=80)
     comment = st.text_input("Internal comment (not shown on invoice)", placeholder="e.g. PO reference, notes for accounting…")
 
@@ -263,6 +269,7 @@ with _details:
                                    value=float(default_vat_pct or 0.0), step=1.0)
     with col2:
         available_templates = list_templates()
+        default_template = latest_template(default_template, available_templates)
         template_index = (
             available_templates.index(default_template)
             if default_template and default_template in available_templates
@@ -291,7 +298,7 @@ if project and doc_type == "Invoice":
     pending_occ = _pending_we_bill(project.id)
 
     if pending_occ:
-        with st.expander("Link to Recurring Fee Occurrence (optional)", expanded=_pf_expand):
+        with st.expander("Link to Recurring Fee Occurrence (optional)", expanded=_pf_expand or len({o["fee_description"] for o in pending_occ}) > 1):
             st.caption(
                 "Select a pending occurrence to pre-fill the amount and automatically "
                 "mark it as invoiced when this invoice is saved."
@@ -471,6 +478,7 @@ if generate_clicked:
         "placeholder8_Tot": f"{total_net:,.2f}",
         "placeholder9_Tot": f"{total_vat:,.2f}",
         "placeholder10":   f"{invoice_total:,.2f}",
+        "placeholder_po":  f"PO #{po_number.strip()}" if po_number.strip() else "",
     }
 
     with st.spinner("Generating document…"):
@@ -488,8 +496,9 @@ if generate_clicked:
                 output_path = convert_to_pdf(docx_path)
                 mime = "application/pdf"
             except Exception as e:
-                st.error(f"PDF conversion failed: {e}")
-                st.stop()
+                st.warning(f"PDF conversion failed: {e} The invoice is still recorded, with the "
+                           "Word file: save it as PDF from Word.")
+                fmt = "DOCX"
 
     # Save record to DB
     project_id = project.id if project else 0
@@ -514,6 +523,7 @@ if generate_clicked:
         comment=comment,
         doc_type=doc_type,
         related_invoice_number=related_invoice_number,
+        po_number=po_number,
     )
     st.session_state.pop("_inv_allocations", None)
 

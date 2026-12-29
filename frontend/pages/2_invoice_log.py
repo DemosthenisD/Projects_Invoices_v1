@@ -89,6 +89,7 @@ def _edit_panel(inv) -> None:
 
         new_desc = st.text_area("Description (as on invoice)", value=inv.description, height=70, key=k + "desc")
         new_addr = st.text_area("Address", value=inv.address, height=70, key=k + "addr")
+        new_po = st.text_input("Purchase Order No (optional)", value=inv.po_number, key=k + "po")
         new_comment = st.text_input("Internal comment", value=inv.comment, key=k + "cmt")
 
         up = st.file_uploader(
@@ -115,6 +116,7 @@ def _edit_panel(inv) -> None:
                     "project_id": proj.id if proj else None,
                     "project_name": proj.name if proj else "",
                     "description": new_desc, "address": new_addr, "comment": new_comment,
+                    "po_number": new_po.strip(),
                 }
                 if up is not None:
                     ext = os.path.splitext(up.name)[1].lower()
@@ -348,6 +350,8 @@ with tab_log:
                     _edit_panel(inv)
 
                 # Notes + payment history below the row
+                if inv.po_number:
+                    st.caption(f"PO #{inv.po_number}")
                 if inv.comment:
                     st.caption(f"💬 {inv.comment}")
                 related = getattr(inv, "related_invoice_number", "")
@@ -407,6 +411,7 @@ with tab_log:
                                                 else 0.0,
                         "Status":               i.status,
                         "Paid Date":            i.paid_date,
+                        "PO No":                i.po_number,
                         "Comment":              i.comment,
                         "Format":               i.format,
                         "File":                 i.file_path,
@@ -513,6 +518,7 @@ with tab_upload:
             ("expenses_net",  "auto: 0"),
             ("expenses_vat",  "auto: 0"),
             ("file_path",     "auto: blank"),
+            ("po_number",     "Optional: purchase order; blank = project's PO"),
         ]
         N_USER     = len(USER_COLS)   # 9
         N_AUTO     = len(AUTO_COLS)   # 12
@@ -686,15 +692,20 @@ with tab_upload:
                 0,
                 # W: file_path
                 "",
+                # X: po_number (user-entered, optional)
+                None,
             ]
             for ci_offset, val in enumerate(auto_vals):
                 cell = ws.cell(row, N_USER + 1 + ci_offset, val)
-                cell.fill = FILL_AUTO
-                cell.font = AUTO_FNT
+                if val is None:
+                    cell.fill = GREEN
+                else:
+                    cell.fill = FILL_AUTO
+                    cell.font = AUTO_FNT
 
         # Column widths — 11 user + 12 auto
         user_widths = [28, 32, 16, 14, 12, 14, 14, 14, 36, 28, 22]
-        auto_widths = [6,  10,  10,  7,  10,  26,  18,  40, 7, 8, 8, 8]
+        auto_widths = [6,  10,  10,  7,  10,  26,  18,  40, 7, 8, 8, 8, 18]
         for i, w in enumerate(user_widths + auto_widths, 1):
             ws.column_dimensions[get_column_letter(i)].width = w
         ws.row_dimensions[1].height = 30

@@ -31,6 +31,7 @@ class Project:
     status: str = "Active"
     date_start: str = ""         # YYYY-MM-DD; when the project started
     billing_arrangement: str = "local"  # local | receivable | internal
+    po_number: str = ""          # client purchase order; pre-fills invoices
 
 
 @dataclass
@@ -59,6 +60,7 @@ class Invoice:
     related_invoice_number: str = ""  # for Credit Notes: invoice number being credited
     created_at: str = ""
     total_paid: float = 0.0      # sum of payments table (populated by get_invoices join)
+    po_number: str = ""          # client purchase order shown on the invoice
 
 
 @dataclass

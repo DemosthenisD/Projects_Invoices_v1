@@ -2,6 +2,16 @@
 
 ---
 
+## Unreleased (after V1.7)
+
+- Purchase Order No (optional) on projects and invoices; the project's PO pre-fills the invoice and prints as "PO #...".
+- New templates `template1_v5` / `template2_v5`: one line per address line, more spacing in the two header boxes, item text level with the amounts. A project set to an older version now defaults to the newest one.
+- `template2_v5` (reverse charge) shows our TIC under our VAT number.
+- A failed PDF conversion no longer loses the invoice: the record is saved with the Word file.
+- Recurring Fees: "Link occurrence to an existing invoice" lists all of the client's invoices (not only the fee's project).
+
+---
+
 ## V1.7 — Action Centre follow-through (November 2026)
 
 > Who manages a project can now be set, unbilled time can be written off from the Action Centre, historical recurring invoices can be cleared without invoice details, and a recurring fee can be moved to another project.

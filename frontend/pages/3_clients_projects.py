@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import streamlit as st
 import pandas as pd
 import backend.db as db
-from shared.ui import require_auth, list_templates, faceted_filters
+from shared.ui import require_auth, list_templates, latest_template, faceted_filters
 from shared.config import BILLING_ARRANGEMENTS, default_billing_arrangement, office_for_code
 
 require_auth()
@@ -276,7 +276,10 @@ with tab_projects:
                 p_vat   = c1.number_input("VAT %", min_value=0.0, max_value=100.0,
                                           value=19.0, step=1.0)
                 p_stat  = c2.selectbox("Status", PROJECT_STATUSES)
-                p_tmpl  = st.selectbox("Template", templates)
+                p_tmpl  = st.selectbox("Template", templates,
+                                       index=templates.index(latest_template("template1_v3", templates))
+                                       if "template1_v3" in templates else 0)
+                p_po    = st.text_input("Purchase Order No (optional)")
                 p_arr   = st.selectbox(
                     "Managed / billed by", list(BILLING_ARRANGEMENTS),
                     index=list(BILLING_ARRANGEMENTS).index(
@@ -305,6 +308,7 @@ with tab_projects:
                             status=p_stat,
                             date_start=p_start.strip(),
                             billing_arrangement=p_arr,
+                            po_number=p_po,
                         )
                         st.session_state["_add_proj_v"] += 1
                         st.session_state["_proj_msg"] = f"Project '{p_name.strip()}' added."
@@ -334,6 +338,7 @@ with tab_projects:
                 )
                 tmpl_idx = templates.index(proj.template) if proj.template in templates else 0
                 e_tmpl  = st.selectbox("Template", templates, index=tmpl_idx)
+                e_po    = st.text_input("Purchase Order No (optional)", value=proj.po_number)
                 proj_code = next(c.client_code for c in db.get_clients() if c.id == proj.client_id)
                 e_arr   = st.selectbox(
                     "Managed / billed by", list(BILLING_ARRANGEMENTS),
@@ -347,7 +352,7 @@ with tab_projects:
                 delete = col_del.form_submit_button("Delete", type="secondary")
 
             if save:
-                closed = db.update_project(proj.id, e_desc, e_vat, e_tmpl, e_stat, e_start, e_arr)
+                closed = db.update_project(proj.id, e_desc, e_vat, e_tmpl, e_stat, e_start, e_arr, e_po)
                 msg = "Updated."
                 if closed:
                     msg += f" {closed} project code(s) automatically set to Completed."

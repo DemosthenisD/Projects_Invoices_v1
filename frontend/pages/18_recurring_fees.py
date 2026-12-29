@@ -257,12 +257,19 @@ for fee in filtered:
 
         # All pending occurrences (future + overdue) are eligible for linking
         all_pending_occ  = [o for o in occurrences if o["status"] == "pending"]
-        project_invoices = db.get_invoices(project_id=fee["project_id"])
+        # All of the client's invoices: a fee's invoice can sit under a sibling project
+        linked_ids = db.get_linked_invoice_ids()
+        client_invoices = sorted(
+            (i for i in db.get_invoices(client_id=fee["client_id"])
+             if i.status != "cancelled" and i.type != "Credit Note"),
+            key=lambda i: i.date, reverse=True,
+        )
+        client_invoices.sort(key=lambda i: i.id in linked_ids)   # unlinked first, newest first
 
         if all_pending_occ:
-            if not project_invoices:
+            if not client_invoices:
                 st.info(
-                    "No invoices found for this project. "
+                    "No invoices found for this client. "
                     "Create one via **Generate Invoice** before linking here."
                 )
             else:
@@ -281,10 +288,11 @@ for fee in filtered:
                             f"{inv.project_name or fee['project_name']}  ·  "
                             f"{inv.invoice_number}  ·  {inv.date}  ·  "
                             f"€{inv.amount:,.0f}  ·  {inv.status.capitalize()}"
+                            + ("  ·  already linked to a fee" if inv.id in linked_ids else "")
                         )
-                        for inv in project_invoices
+                        for inv in client_invoices
                     }
-                    inv_numbers = {inv.id: inv.invoice_number for inv in project_invoices}
+                    inv_numbers = {inv.id: inv.invoice_number for inv in client_invoices}
                     selected_occ_id = mi1.selectbox(
                         "Occurrence",
                         options=list(occ_options.keys()),

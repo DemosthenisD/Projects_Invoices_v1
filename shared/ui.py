@@ -3,6 +3,7 @@ Shared Streamlit UI helpers used across multiple pages.
 """
 from datetime import datetime
 import os
+import re
 import streamlit as st
 import pandas as pd
 
@@ -31,6 +32,17 @@ def list_templates() -> list[str]:
         for f in os.listdir(TEMPLATES_DIR)
         if f.endswith(".docx") and not f.startswith("filled")
     )
+
+
+def latest_template(name: str, available: list[str]) -> str:
+    """Newest version of a template family: 'template2_v3' -> 'template2_v5'.
+
+    Names without a _vN suffix, or with no newer file, are returned unchanged.
+    """
+    family = re.sub(r"_v\d+$", "", name or "")
+    versions = [(int(m.group(1)), t) for t in available
+                if (m := re.fullmatch(re.escape(family) + r"_v(\d+)", t))]
+    return max(versions)[1] if versions else name
 
 
 def fmt_date(d: str) -> str:

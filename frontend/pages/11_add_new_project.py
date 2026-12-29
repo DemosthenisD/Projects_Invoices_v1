@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from datetime import date
 import streamlit as st
 import backend.db as db
-from shared.ui import require_auth, list_templates
+from shared.ui import require_auth, list_templates, latest_template
 from shared.config import BILLING_ARRANGEMENTS, default_billing_arrangement, office_for_code
 
 require_auth()
@@ -105,8 +105,10 @@ col3, col4, col5 = st.columns(3)
 p_vat    = col3.number_input("VAT %", min_value=0.0, max_value=100.0, value=19.0, step=1.0)
 templates = list_templates()
 p_tmpl   = col4.selectbox("Invoice Template", templates,
-                           index=templates.index("template1_v3") if "template1_v3" in templates else 0)
+                           index=templates.index(latest_template("template1_v3", templates))
+                           if "template1_v3" in templates else 0)
 p_status = col5.selectbox("Status", PROJECT_STATUSES)
+p_po     = st.text_input("Purchase Order No (optional)", help="Pre-fills invoices raised on this project.")
 _arr_default = default_billing_arrangement(c_code)
 p_arr = st.selectbox(
     "Managed / billed by", list(BILLING_ARRANGEMENTS),
@@ -210,6 +212,7 @@ if st.button("Import to Database", type="primary"):
                 template=p_tmpl,
                 status=p_status,
                 billing_arrangement=p_arr,
+                po_number=p_po,
             )
 
             # Check if project already existed

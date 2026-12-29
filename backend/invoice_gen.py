@@ -3,11 +3,13 @@ Invoice generation: DOCX template filling and PDF conversion.
 
 PDF conversion tries docx2pdf (Microsoft Word) first, then LibreOffice headless as fallback.
 """
+import copy
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from docx import Document
+from docx.text.paragraph import Paragraph
 from shared.config import TEMPLATES_DIR, EXPORTS_DIR
 
 
@@ -28,9 +30,17 @@ def fill_placeholders(doc: Document, data: dict) -> None:
         new_text = full_text
         for key, value in tokens.items():
             new_text = new_text.replace(key, value)
-        para.runs[0].text = new_text
+        # One paragraph per line: line breaks inside a justified paragraph stretch the words
+        first, *rest = new_text.rstrip().split("\n") if "\n" in new_text else [new_text]
+        para.runs[0].text = first.rstrip()
         for run in para.runs[1:]:
             run.text = ""
+        last = para._p
+        for line in rest:
+            clone = copy.deepcopy(para._p)
+            last.addnext(clone)
+            Paragraph(clone, para._parent).runs[0].text = line.rstrip()
+            last = clone
 
     for para in doc.paragraphs:
         _replace_in_paragraph(para)
@@ -77,6 +87,9 @@ def convert_to_pdf(docx_path: str) -> str:
 
     pdf_path = docx_path.replace(".docx", ".pdf")
 
+    if os.path.exists(pdf_path):
+        os.remove(pdf_path)   # so an older file is never mistaken for this run's output
+
     # --- Attempt 1: docx2pdf via Microsoft Word ---
     try:
         from docx2pdf import convert
@@ -84,7 +97,9 @@ def convert_to_pdf(docx_path: str) -> str:
         if os.path.exists(pdf_path):
             return pdf_path
     except Exception:
-        pass
+        # Word can report an error after the PDF has been written
+        if os.path.exists(pdf_path):
+            return pdf_path
 
     # --- Attempt 2: LibreOffice headless ---
     soffice = None

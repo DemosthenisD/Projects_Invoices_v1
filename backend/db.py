@@ -366,6 +366,13 @@ def init_db() -> None:
             except Exception:
                 pass
 
+        # --- Migration: client purchase order number on projects and invoices ---
+        for table in ("projects", "invoices"):
+            try:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN po_number TEXT NOT NULL DEFAULT ''")
+            except Exception:
+                pass
+
         # --- Migration: projects.date_start column ---
         try:
             conn.execute("ALTER TABLE projects ADD COLUMN date_start TEXT NOT NULL DEFAULT ''")
@@ -837,7 +844,7 @@ def get_projects_with_summary(client_id: int | None = None) -> list[dict]:
 
 def get_projects(client_id: int | None = None, status: str | None = None) -> list[Project]:
     query = ("SELECT id, client_id, name, description, vat_pct, template, status, "
-             "date_start, billing_arrangement FROM projects")
+             "date_start, billing_arrangement, po_number FROM projects")
     params: list = []
     filters = []
     if client_id is not None:
@@ -857,15 +864,16 @@ def get_projects(client_id: int | None = None, status: str | None = None) -> lis
 def add_project(client_id: int, name: str, description: str = "",
                 vat_pct: float = 19.0, template: str = "template1_v3",
                 status: str = "Active", date_start: str = "",
-                billing_arrangement: str = "local") -> int:
+                billing_arrangement: str = "local", po_number: str = "") -> int:
     _PIPELINE_STAGES = {"Active", "On Hold", "Completed", "Prospect"}
     is_new = False
     with get_connection() as conn:
         cur = conn.execute(
             "INSERT OR IGNORE INTO projects "
-            "(client_id, name, description, vat_pct, template, status, date_start, billing_arrangement) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (client_id, name, description, vat_pct, template, status, date_start, billing_arrangement)
+            "(client_id, name, description, vat_pct, template, status, date_start, billing_arrangement, po_number) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (client_id, name, description, vat_pct, template, status, date_start, billing_arrangement,
+             po_number.strip())
         )
         if cur.lastrowid:
             project_id = cur.lastrowid
@@ -883,18 +891,21 @@ def add_project(client_id: int, name: str, description: str = "",
 
 def update_project(project_id: int, description: str, vat_pct: float,
                    template: str, status: str, date_start: str = "",
-                   billing_arrangement: str | None = None) -> int:
+                   billing_arrangement: str | None = None,
+                   po_number: str | None = None) -> int:
     """Update project fields. Returns count of project codes auto-closed (0 if no auto-close).
 
-    billing_arrangement=None keeps the stored value.
+    billing_arrangement=None / po_number=None keep the stored value.
     """
     closed_count = 0
     with get_connection() as conn:
         old = conn.execute("SELECT status FROM projects WHERE id=?", (project_id,)).fetchone()
         conn.execute(
             "UPDATE projects SET description=?, vat_pct=?, template=?, status=?, "
-            "date_start=?, billing_arrangement=COALESCE(?, billing_arrangement) WHERE id=?",
-            (description, vat_pct, template, status, date_start, billing_arrangement, project_id)
+            "date_start=?, billing_arrangement=COALESCE(?, billing_arrangement), "
+            "po_number=COALESCE(?, po_number) WHERE id=?",
+            (description, vat_pct, template, status, date_start, billing_arrangement,
+             None if po_number is None else po_number.strip(), project_id)
         )
         if status == "Completed" and old and old["status"] != "Completed":
             today = date.today().isoformat()
@@ -928,7 +939,7 @@ def get_invoices(
         "SELECT i.id, i.client_id, i.project_id, i.invoice_number, i.year, i.date, i.amount, "
         "i.vat_amount, i.vat_pct, i.address, i.project_name, i.description, i.template_used, "
         "i.format, i.file_path, i.expenses_net, i.expenses_vat, i.status, i.paid_date, "
-        "i.comment, i.type, i.related_invoice_number, i.created_at, "
+        "i.comment, i.type, i.related_invoice_number, i.created_at, i.po_number, "
         "COALESCE(py.total_paid, 0.0) AS total_paid "
         "FROM invoices i "
         "LEFT JOIN (SELECT invoice_id, SUM(amount) AS total_paid "
@@ -982,6 +993,7 @@ def add_invoice(
     comment: str = "",
     doc_type: str = "Invoice",
     related_invoice_number: str = "",
+    po_number: str = "",
 ) -> int:
     """Insert invoice and write allocation rows.
 
@@ -993,11 +1005,12 @@ def add_invoice(
             "INSERT INTO invoices "
             "(client_id, project_id, invoice_number, year, date, amount, vat_amount, "
             "vat_pct, address, project_name, description, template_used, format, file_path, "
-            "expenses_net, expenses_vat, comment, type, related_invoice_number) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "expenses_net, expenses_vat, comment, type, related_invoice_number, po_number) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (client_id, project_id or None, invoice_number, year, date, amount,
              vat_amount, vat_pct, address, project_name, description, template_used,
-             fmt, file_path, expenses_net, expenses_vat, comment, doc_type, related_invoice_number)
+             fmt, file_path, expenses_net, expenses_vat, comment, doc_type, related_invoice_number,
+             po_number.strip())
         )
         invoice_id = cur.lastrowid
 
@@ -1100,7 +1113,7 @@ def delete_payments(invoice_id: int) -> None:
 EDITABLE_INVOICE_FIELDS = (
     "invoice_number", "date", "amount", "vat_pct", "vat_amount", "expenses_net", "expenses_vat",
     "description", "comment", "client_id", "project_id", "project_name", "address",
-    "file_path", "format",
+    "file_path", "format", "po_number",
 )
 
 
@@ -1322,8 +1335,9 @@ def bulk_import_invoices(records: list[dict]) -> dict:
                     "(client_id, project_id, invoice_number, year, date, amount, vat_amount, "
                     "vat_pct, address, project_name, description, template_used, format, "
                     "file_path, expenses_net, expenses_vat, status, paid_date, comment, "
-                    "type, related_invoice_number) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "type, related_invoice_number, po_number) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
+                    "COALESCE(NULLIF(?,''), (SELECT po_number FROM projects WHERE id=?), ''))",
                     (
                         int(float(rec.get("client_id", 0) or 0)),
                         int(float(rec.get("project_id", 0) or 0)) or None,
@@ -1345,6 +1359,8 @@ def bulk_import_invoices(records: list[dict]) -> dict:
                         str(rec.get("comment", "") or ""),
                         str(rec.get("type", "Invoice") or "Invoice"),
                         str(rec.get("related_invoice_number", "") or ""),
+                        str(rec.get("po_number", "") or "").strip().replace("nan", ""),
+                        int(float(rec.get("project_id", 0) or 0)),
                     )
                 )
                 inserted += 1
@@ -3621,6 +3637,15 @@ def get_pending_occurrences(project_id: int | None = None,
     return [dict(r) for r in rows]
 
 
+def get_linked_invoice_ids() -> set[int]:
+    """Ids of invoices already linked to a recurring-fee occurrence."""
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT invoice_id FROM recurring_fee_occurrences WHERE invoice_id IS NOT NULL"
+        ).fetchall()
+    return {r["invoice_id"] for r in rows}
+
+
 def invoice_occurrence(occurrence_id: int, invoice_id: int | None = None,
                         notes: str = "") -> None:
     with get_connection() as conn:
@@ -3841,6 +3866,7 @@ def get_all_recurring_fees(status: str = "Active", ensure_occurrences: bool = Tr
                    pc.project_id,
                    p.name  AS project_name,
                    p.billing_arrangement,
+                   c.id    AS client_id,
                    c.name  AS client_name,
                    (SELECT MIN(rfo.due_date)
                     FROM recurring_fee_occurrences rfo
